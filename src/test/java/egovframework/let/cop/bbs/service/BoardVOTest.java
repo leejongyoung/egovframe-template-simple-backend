@@ -26,10 +26,9 @@ public class BoardVOTest{
         boardVO.setFrstRegisterId("FrstId");
         boardVO.setNttNo(3L);
 
-
-        Assertions.assertEquals( boardVO.getBbsId() , "TestId" );
-        Assertions.assertEquals( boardVO.getFrstRegisterId() , "FrstId" );
-        Assertions.assertEquals( boardVO.getNttNo() , 3L );
-        Assertions.assertEquals( boardVO.getBbsNm() , "게시판nm" );
+        Assertions.assertEquals("TestId", boardVO.getBbsId());
+        Assertions.assertEquals("FrstId", boardVO.getFrstRegisterId());
+        Assertions.assertEquals(3L, boardVO.getNttNo());
+        Assertions.assertEquals("게시판nm", boardVO.getBbsNm());
     }
 }

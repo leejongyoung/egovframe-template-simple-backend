@@ -25,9 +25,9 @@ public class BoardTest{
         board.setFrstRegisterId("FrstId");
         board.setNttNo(3L);
 
-        Assertions.assertEquals( board.getBbsId() , "TestId" );
-        Assertions.assertEquals( board.getFrstRegisterId() , "FrstId" );
-        Assertions.assertEquals( board.getNttNo() , 3L );
+        Assertions.assertEquals("TestId", board.getBbsId());
+        Assertions.assertEquals("FrstId", board.getFrstRegisterId());
+        Assertions.assertEquals(3L, board.getNttNo());
     }
 
 }
