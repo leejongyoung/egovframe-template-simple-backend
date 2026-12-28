@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +13,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,6 +51,14 @@ class ApiExceptionHandlerHttpStatusTest {
 	}
 
 	@Test
+	void methodNotAllowedKeepsAllowHeader() throws Exception {
+		mvc.perform(post("/status-test/typed"))
+				.andExpect(status().isMethodNotAllowed())
+				.andExpect(header().string("Allow", containsString("GET")))
+				.andExpect(jsonPath("$.resultCode").value(405));
+	}
+
+	@Test
 	void explicitResponseStatusIsPreservedWithoutReasonLeak() throws Exception {
 		mvc.perform(get("/status-test/missing"))
 				.andExpect(status().isNotFound())
@@ -64,6 +74,7 @@ class ApiExceptionHandlerHttpStatusTest {
 				.andExpect(content().string(not(containsString("sensitive-detail"))));
 	}
 
+	@TestComponent
 	@RestController
 	static class TestController {
 		@PostMapping("/status-test/body")

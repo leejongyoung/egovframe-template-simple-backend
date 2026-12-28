@@ -15,14 +15,17 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.egovframe.rte.fdl.crypto.EgovCryptoService;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
@@ -111,28 +114,18 @@ public class EgovIndvdlSchdulManageApiController {
 		resultMap.put("searchCondition",
 			searchVO.getSearchCondition() != null ? searchVO.getSearchCondition() : "");
 
-		Calendar cal = Calendar.getInstance();
+		String year = searchVO.getYear();
+		parseDateParameter(year);
+		Integer month = parseDateParameter(searchVO.getMonth());
+		parseDateParameter(searchVO.getDate());
 
-		String sYear = searchVO.getYear();
-		String sMonth = searchVO.getMonth();
-
-		int iYear = parseDateParameter(sYear, cal.get(Calendar.YEAR));
-		int iMonth = parseDateParameter(sMonth, cal.get(Calendar.MONTH));
-		parseDateParameter(searchVO.getDate(), cal.get(Calendar.DATE));
-
-		//검색 설정
-		String sSearchDate = "";
-		if (sYear == null || sMonth == null) {
-			iYear = cal.get(Calendar.YEAR);
-			iMonth = cal.get(Calendar.MONTH);
-			sSearchDate += Integer.toString(iYear);
-			sSearchDate += Integer.toString(iMonth + 1).length() == 1 ? "0" + Integer.toString(iMonth + 1)
-				: Integer.toString(iMonth + 1);
-		} else {
-			sSearchDate += sYear;
-			sSearchDate += Integer.toString(iMonth + 1).length() == 1 ? "0" + Integer.toString(iMonth + 1)
-				: Integer.toString(iMonth + 1);
+		// 월별 조회는 연도와 월만 필요하며, 입력한 연도의 앞자리 0은 유지한다.
+		if (year == null || month == null) {
+			Calendar today = Calendar.getInstance();
+			year = Integer.toString(today.get(Calendar.YEAR));
+			month = today.get(Calendar.MONTH);
 		}
+		String sSearchDate = year + DateTypeIntForString(month + 1);
 
 		//공통코드 일정종류
 		ComDefaultCodeVO voComCode = new ComDefaultCodeVO();
@@ -417,20 +410,7 @@ public class EgovIndvdlSchdulManageApiController {
     @GetMapping(value = "/schedule/daily")
     public ResultVO EgovIndvdlSchdulManageDailyList(
     		@ModelAttribute ScheduleSearchVO searchVO) throws Exception {
-		Calendar calNow = Calendar.getInstance();
-		String strYear = searchVO.getYear();
-		String strMonth = searchVO.getMonth();
-		String strDay = searchVO.getDate();
-		int iNowYear = parseDateParameter(strYear, calNow.get(Calendar.YEAR));
-		int iNowMonth = parseDateParameter(strMonth, calNow.get(Calendar.MONTH));
-		int iNowDay = parseDateParameter(strDay, calNow.get(Calendar.DATE));
-
-		if (strYear == null || strMonth == null || strDay == null) {
-			iNowYear = calNow.get(Calendar.YEAR);
-			iNowMonth = calNow.get(Calendar.MONTH);
-			iNowDay = calNow.get(Calendar.DATE);
-		}
-    	
+		QueryDate date = resolveQueryDate(searchVO);
 		Map<String, Object> resultMap = new HashMap<String, Object>();
 
 		//일정구분 검색 유지
@@ -443,25 +423,19 @@ public class EgovIndvdlSchdulManageApiController {
 		ComDefaultCodeVO voComCode = new ComDefaultCodeVO();
 		voComCode.setCodeId("COM030");
 		resultMap.put("schdulSe", cmmUseService.selectCmmCodeDetail(voComCode));
-		String strSearchDay = "";
-
-
-		strSearchDay = Integer.toString(iNowYear);
-		strSearchDay += DateTypeIntForString(iNowMonth + 1);
-		strSearchDay += DateTypeIntForString(iNowDay);
 
 		Map<String, Object> paramMap = new HashMap<>();
 		paramMap.put("searchMode", "DAILY");
-		paramMap.put("searchDay", strSearchDay);
+		paramMap.put("searchDay", formatQueryDate(date));
 
 		// 일정 구분 필터링 추가
 		if (searchVO.getSchdulSe() != null && !searchVO.getSchdulSe().isEmpty()) {
 			paramMap.put("schdulSe", searchVO.getSchdulSe());
 		}
 
-		resultMap.put("year", iNowYear);
-		resultMap.put("month", iNowMonth);
-		resultMap.put("day", iNowDay);
+		resultMap.put("year", date.year());
+		resultMap.put("month", date.month());
+		resultMap.put("day", date.day());
 
 		resultMap.put("resultList", egovIndvdlSchdulManageService.selectIndvdlSchdulManageRetrieve(paramMap));
 
@@ -488,19 +462,7 @@ public class EgovIndvdlSchdulManageApiController {
 	public ResultVO EgovIndvdlSchdulManageWeekList(
 			@ModelAttribute ScheduleSearchVO searchVO)
 		throws Exception {
-		Calendar calNow = Calendar.getInstance();
-		String strYear = searchVO.getYear();
-		String strMonth = searchVO.getMonth();
-		String strDate = searchVO.getDate();
-		int iNowYear = parseDateParameter(strYear, calNow.get(Calendar.YEAR));
-		int iNowMonth = parseDateParameter(strMonth, calNow.get(Calendar.MONTH));
-		int iNowDate = parseDateParameter(strDate, calNow.get(Calendar.DATE));
-
-		if (strYear == null || strMonth == null || strDate == null) {
-			iNowYear = calNow.get(Calendar.YEAR);
-			iNowMonth = calNow.get(Calendar.MONTH);
-			iNowDate = calNow.get(Calendar.DATE);
-		}
+		QueryDate date = resolveQueryDate(searchVO);
 		Map<String, Object> resultMap = new HashMap<String, Object>();
 
 		//일정구분 검색 유지
@@ -514,24 +476,12 @@ public class EgovIndvdlSchdulManageApiController {
 		voComCode.setCodeId("COM030");
 		resultMap.put("schdulSe", cmmUseService.selectCmmCodeDetail(voComCode));
 
-
-		//프론트에서 넘어온 값은 1월을 0으로 간주하므로 1달 더해 줌
-		int realMonth = iNowMonth + 1;
-		strYear = String.valueOf(iNowYear);
-		strMonth = String.valueOf(realMonth);
-		strDate = String.valueOf(iNowDate);
-
-		//자릿수 보정
-		strMonth = (strMonth.length() == 1) ? "0" + strMonth : strMonth;
-		strDate = (strDate.length() == 1) ? "0" + strDate : strDate;
-
-		//시작일자
-		String schdulBgnde = strYear + strMonth + strDate;
+		String schdulBgnde = formatQueryDate(date);
 
 		SimpleDateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
 		Calendar calNext = Calendar.getInstance();
 
-		calNext.set(iNowYear, iNowMonth, iNowDate);
+		calNext.set(date.year(), date.month(), date.day());
 
 		calNext.add(Calendar.DATE, 6);
 		
@@ -553,27 +503,59 @@ public class EgovIndvdlSchdulManageApiController {
 
 		return resultVoHelper.buildFromMap(resultMap, ResponseCode.SUCCESS);
 	}
-	/**
-	 * 생략한 날짜는 기존 기본값을 유지하고, 제공한 값은 ASCII 숫자와 int 범위만 허용한다.
-	 * 형식 오류는 전역 예외 처리기가 상세 정보 없는 ResultVO HTTP 400으로 변환한다.
-	 * month의 0-base 계약과 기존 부분 날짜 생략 동작은 변경하지 않는다.
-	 */
-	private int parseDateParameter(String value, int defaultValue) {
+
+	private record QueryDate(int year, int month, int day) {
+	}
+
+	private String formatQueryDate(QueryDate date) {
+		return date.year() + DateTypeIntForString(date.month() + 1) + DateTypeIntForString(date.day());
+	}
+
+	// 일간·주간 조회는 전달된 값을 모두 검증한 뒤, 하나라도 생략됐다면 오늘을 사용한다.
+	private static QueryDate resolveQueryDate(ScheduleSearchVO searchVO) {
+		Integer year = parseDateParameter(searchVO.getYear());
+		Integer month = parseDateParameter(searchVO.getMonth());
+		Integer day = parseDateParameter(searchVO.getDate());
+		if (year == null || month == null || day == null) {
+			Calendar today = Calendar.getInstance();
+			return new QueryDate(today.get(Calendar.YEAR), today.get(Calendar.MONTH), today.get(Calendar.DATE));
+		}
+		return new QueryDate(year, month, day);
+	}
+
+	private static final class InvalidScheduleDateException extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+	}
+
+	@ExceptionHandler(InvalidScheduleDateException.class)
+	@ResponseStatus(HttpStatus.BAD_REQUEST)
+	public ResultVO handleInvalidScheduleDate() {
+		ResultVO result = new ResultVO();
+		result.setResultCode(HttpStatus.BAD_REQUEST.value());
+		result.setResultMessage(ResponseCode.INPUT_CHECK_ERROR.getMessage());
+		return result;
+	}
+
+	// 일정 입력 변환만 400으로 분류한다. 서비스 내부의 숫자 변환 실패는 서버 오류다.
+	private static Integer parseDateParameter(String value) {
 		if (value == null) {
-			return defaultValue;
+			return null;
 		}
 		if (value.isEmpty()) {
-			throw new NumberFormatException("Invalid schedule date parameter");
+			throw new InvalidScheduleDateException();
 		}
 		for (int i = 0; i < value.length(); i++) {
 			char digit = value.charAt(i);
 			if (digit < '0' || digit > '9') {
-				throw new NumberFormatException("Invalid schedule date parameter");
+				throw new InvalidScheduleDateException();
 			}
 		}
-		return Integer.parseInt(value);
+		try {
+			return Integer.parseInt(value);
+		} catch (NumberFormatException overflow) {
+			throw new InvalidScheduleDateException();
+		}
 	}
-
 
 	/**
 	 * 시간을 LIST를 반환한다.

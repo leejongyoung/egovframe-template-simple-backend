@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,6 +23,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -56,6 +58,9 @@ class EgovScheduleQueryValidationTest {
 
 	private static final String BAD_REQUEST_JSON = """
 			{"resultCode":400,"resultMessage":"입력값 무결성 오류 입니다.","result":{}}
+			""";
+	private static final String SERVER_ERROR_JSON = """
+			{"resultCode":500,"resultMessage":"요청 처리 중 오류가 발생했습니다.","result":{}}
 			""";
 
 	@Autowired
@@ -128,21 +133,32 @@ class EgovScheduleQueryValidationTest {
 	}
 
 	@Test
-	void globalNumberFormatHandlerDoesNotExposeTraceInDev() throws Exception {
-		assertDevProfile();
-		mvc.perform(get("/test/number-format").param("trace", "true"))
-				.andExpect(status().isBadRequest())
-				.andExpect(content().json(BAD_REQUEST_JSON, true));
+	void monthlyQueryKeepsYearPaddingAndDoesNotRequireDay() throws Exception {
+		mvc.perform(get("/schedule/month").param("year", "0999").param("month", "0"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.prevRequest.searchMonth").value("099901"));
 	}
 
-	@Test
-	void globalRuntimeHandlerDoesNotExposeTraceOrExceptionMessageInDev() throws Exception {
-		assertDevProfile();
-		mvc.perform(get("/test/runtime").param("trace", "true"))
+	@ParameterizedTest
+	@ValueSource(strings = {"month", "daily", "week"})
+	void serviceNumberFormatFailureIsNotAnInputError(String endpoint) throws Exception {
+		when(scheduleService.selectIndvdlSchdulManageRetrieve(any()))
+				.thenThrow(new NumberFormatException("sensitive-service-detail"));
+
+		mvc.perform(get("/schedule/" + endpoint).param("year", "2026").param("month", "0")
+						.param("date", "01").param("trace", "true"))
 				.andExpect(status().isInternalServerError())
-				.andExpect(content().json("""
-						{"resultCode":500,"resultMessage":"요청 처리 중 오류가 발생했습니다.","result":{}}
-						""", true));
+				.andExpect(content().json(SERVER_ERROR_JSON, true));
+		verify(scheduleService).selectIndvdlSchdulManageRetrieve(any());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"/test/number-format", "/test/runtime"})
+	void unexpectedFailuresDoNotExposeTraceOrExceptionMessageInDev(String path) throws Exception {
+		assertDevProfile();
+		mvc.perform(get(path).param("trace", "true"))
+				.andExpect(status().isInternalServerError())
+				.andExpect(content().json(SERVER_ERROR_JSON, true));
 	}
 
 	private void assertDevProfile() {
@@ -150,6 +166,7 @@ class EgovScheduleQueryValidationTest {
 		assertEquals("always", environment.getProperty("server.error.include-stacktrace"));
 	}
 
+	@TestComponent
 	@Configuration(proxyBeanMethods = false)
 	@EnableWebMvc
 	static class MvcConfiguration {
@@ -182,6 +199,7 @@ class EgovScheduleQueryValidationTest {
 		}
 	}
 
+	@TestComponent
 	@RestController
 	static class FailureController {
 		@GetMapping("/test/number-format")
