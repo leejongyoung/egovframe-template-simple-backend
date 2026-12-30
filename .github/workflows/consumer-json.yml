@@ -1,0 +1,49 @@
+name: Homepage consumer JSON
+on:
+  push:
+    branches: [test/spring7-consumer-contracts]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    if: github.repository == 'leejongyoung/egovframe-template-simple-backend'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21', '25']
+        boot: ['4.1.4', '4.2.1']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: e408a36fb78b7c6d0855b40173a9599295fd5237
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: leejongyoung/egovframe-runtime
+          ref: 81099b6bc74dd16c685fc937f6607b0ba695797d
+          fetch-depth: 2
+          path: runtime
+          persist-credentials: false
+          sparse-checkout: Presentation/org.egovframe.rte.ptl.mvc
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: echo "JAVA17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - run: bash verification/consumer/verify.sh baseline '${{ matrix.boot }}' runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-${{ matrix.boot }}-jdk-${{ matrix.java }}
+          path: target/consumer-${{ matrix.boot }}/*.xml
+          if-no-files-found: error
