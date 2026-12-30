@@ -2,9 +2,9 @@ package egovframework.com.config;
 
 import org.apache.commons.text.StringEscapeUtils;
 
-import com.fasterxml.jackson.core.SerializableString;
-import com.fasterxml.jackson.core.io.CharacterEscapes;
-import com.fasterxml.jackson.core.io.SerializedString;
+import tools.jackson.core.SerializableString;
+import tools.jackson.core.io.CharacterEscapes;
+import tools.jackson.core.io.SerializedString;
 
 public class HtmlCharacterEscapes extends CharacterEscapes {
 	

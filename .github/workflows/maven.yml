@@ -2,7 +2,7 @@ name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main", "ci/**" ]
+    branches: [ "main", "ci/**", "build/spring7-boot4-matrix" ]
   pull_request:
     branches: [ "main" ]
 
@@ -11,12 +11,13 @@ permissions:
 
 jobs:
   build:
-    name: Build and test (JDK ${{ matrix.java }})
+    name: Boot ${{ matrix.boot }} / JDK ${{ matrix.java }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         java: [17, 21, 25]
+        boot: ['4.1.4', '4.2.1']
 
     steps:
       - uses: actions/checkout@v5
@@ -49,6 +50,19 @@ jobs:
           npm run preview -- --host localhost --port 3000 --strictPort &
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3000/login -o /dev/null
       - name: Build and test with Maven and Chrome
-        run: xvfb-run -a mvn -B -ntp package --file pom.xml -DfailIfNoTests
-      - name: List packaged JAR
-        run: ls -lh target/*.jar
+        run: xvfb-run -a mvn -B -ntp -Dspring-boot.version=${{ matrix.boot }} -DfailIfNoTests=true verify
+      - name: Check packaged Spring modules and test totals
+        run: |
+          jar tf target/*.jar | grep '^BOOT-INF/lib/' > "$RUNNER_TEMP/libs"
+          grep -Fx 'BOOT-INF/lib/spring-boot-${{ matrix.boot }}.jar' "$RUNNER_TEMP/libs"
+          grep '^BOOT-INF/lib/spring-webmvc-7\.' "$RUNNER_TEMP/libs"
+          grep '^BOOT-INF/lib/spring-security-web-7\.' "$RUNNER_TEMP/libs"
+          grep '^BOOT-INF/lib/tomcat-embed-core-11\.' "$RUNNER_TEMP/libs"
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in Path("target/surefire-reports").glob("TEST-*.xml")]
+          totals = {k: sum(int(s.get(k)) for s in suites) for k in ("tests", "skipped", "errors", "failures")}
+          print(totals)
+          assert totals["tests"] >= 566 and not any(totals[k] for k in ("skipped", "errors", "failures"))
+          PY

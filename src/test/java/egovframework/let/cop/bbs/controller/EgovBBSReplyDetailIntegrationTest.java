@@ -8,8 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.egovframe.rte.fdl.idgnr.EgovIdGnrService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,7 +104,7 @@ class EgovBBSReplyDetailIntegrationTest {
 
         // React 답글 화면처럼 상세 응답을 복사하고 FormData 문자열로 전송한다.
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        detail.fields().forEachRemaining(field -> form.add(field.getKey(), field.getValue().asText()));
+        detail.properties().forEach(field -> form.add(field.getKey(), field.getValue().asString()));
         form.set("nttSj", "새 답글");
         form.set("nttCn", "새 답글 내용");
         form.set("inqireCo", "0");
