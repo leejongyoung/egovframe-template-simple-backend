@@ -7,6 +7,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
 
 import egovframework.com.cmm.LoginVO;
@@ -33,8 +36,12 @@ class ReactScreenRequestTest {
     @Autowired EgovJwtTokenUtil tokens;
 
     private String admin() {
+        return admin("admin");
+    }
+
+    private String admin(String id) {
         var admin = new LoginVO();
-        admin.setId("admin");
+        admin.setId(id);
         admin.setName("관리자");
         admin.setUserSe("USR");
         admin.setUniqId("USRCNFRM_00000000000");
@@ -59,9 +66,13 @@ class ReactScreenRequestTest {
     }
 
     private JSONObject form(String path, String cookie, String... parts) throws Exception {
+        return submit("POST", path, cookie, parts);
+    }
+
+    private JSONObject submit(String method, String path, String cookie, String... parts) throws Exception {
         var body = new StringBuilder();
         for (String part : parts) body.append("--react\r\nContent-Disposition: form-data; ").append(part).append("\r\n");
-        var response = send("POST", path, cookie, "multipart/form-data; boundary=react", body + "--react--\r\n");
+        var response = send(method, path, cookie, "multipart/form-data; boundary=react", body + "--react--\r\n");
         assertEquals(200, response.statusCode(), response.body());
         var json = new JSONObject(response.body());
         assertEquals(200, json.getInt("resultCode"), response.body());
@@ -161,6 +172,60 @@ class ReactScreenRequestTest {
             var article = articles.getJSONObject(i);
             if (nttId.equals(article.get("nttId"))) assertEquals("N", article.getString("useAt"));
         }
+    }
+
+    @Test
+    void administratorPasswordChangeUsesUnderscoredNames() throws Exception {
+        String id = "reactadmin";
+        String password = "old-" + System.nanoTime();
+        String changed = "new-" + System.nanoTime();
+        form("/etc/member_insert", null, field("mberId", id), field("password", password), field("mberNm", "관리자후보"));
+        login(id, password);
+        call("PATCH", "/admin/password", admin(id), new JSONObject().put("old_password", password).put("new_password", changed));
+        login(id, changed);
+        var rejected = send("PATCH", "/admin/password", admin(id), "application/json",
+                new JSONObject().put("old_password", password).put("new_password", changed).toString());
+        assertEquals(200, rejected.statusCode());
+        assertEquals(800, new JSONObject(rejected.body()).getInt("resultCode"));
+    }
+
+    @Test
+    void scheduleEditAndAttachmentDeletionUseTheRetrievedDetail() throws Exception {
+        String today = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        form("/schedule", admin(), field("schdulKindCode", "2"), field("schdulSe", "1"), field("schdulIpcrCode", "A"), field("reptitSeCode", "1"),
+                field("schdulNm", "첨부 일정"), field("schdulCn", "일정 내용"),
+                field("schdulBgnde", today + "143000"), field("schdulEndde", today + "160000"),
+                "name=\"file_0\"; filename=\"plan.png\"\r\nContent-Type: image/png\r\n\r\n일정 첨부");
+        var rows = call("GET", "/schedule/daily?year=" + today.substring(0, 4) + "&month=" + (LocalDate.now().getMonthValue() - 1)
+                + "&date=" + LocalDate.now().getDayOfMonth(), null, null).getJSONObject("result").getJSONArray("resultList");
+        String id = null;
+        for (int i = 0; i < rows.length(); i++) {
+            if ("첨부 일정".equals(rows.getJSONObject(i).optString("schdulNm"))) id = rows.getJSONObject(i).getString("schdulId");
+        }
+        assertNotNull(id, rows.toString());
+        String path = "/schedule/" + id;
+        var result = call("GET", path, admin(), null).getJSONObject("result");
+        var detail = result.getJSONObject("scheduleDetail");
+        assertTrue(detail.getString("schdulBgnde").startsWith(today + "1430"), detail.toString());
+        assertTrue(detail.getString("schdulEndde").startsWith(today + "1600"), detail.toString());
+        // 화면은 조회한 모든 속성을 폼으로 옮긴 뒤 바꾼 값만 덮어씁니다.
+        // FormData는 값이 없는 schdulPlace를 문자열 "null"로 바꾸므로 비교에서 제외합니다.
+        var parts = new ArrayList<String>();
+        for (var names = detail.keys(); names.hasNext(); ) {
+            String name = (String) names.next();
+            parts.add(field(name, "schdulNm".equals(name) ? "바꾼 일정" : detail.get(name).toString()));
+        }
+        submit("PUT", path, admin(), parts.toArray(String[]::new));
+        var edited = call("GET", path, admin(), null).getJSONObject("result");
+        assertEquals("바꾼 일정", edited.getJSONObject("scheduleDetail").getString("schdulNm"));
+        assertOnlyChanged(detail, edited.getJSONObject("scheduleDetail"), "schdulNm", "lastUpdusrPnttm", "schdulPlace");
+        var file = edited.getJSONArray("resultFiles").getJSONObject(0);
+        call("POST", "/file", admin(), new JSONObject().put("atchFileId", file.getString("atchFileId"))
+                .put("fileSn", file.get("fileSn")).put("schdulId", id));
+        assertEquals(0, call("GET", path, admin(), null).getJSONObject("result").getJSONArray("resultFiles").length());
+        call("DELETE", path, admin(), null);
+        var missing = new JSONObject(send("GET", path, admin(), "application/json", "").body());
+        assertEquals(404, missing.getInt("resultCode"));
     }
 
     private String login(String id, String password) throws Exception {

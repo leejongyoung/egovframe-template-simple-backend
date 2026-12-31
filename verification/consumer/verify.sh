@@ -15,6 +15,9 @@ cp -R "$root/pom.xml" "$root/src" "$work/new/"
 tests=src/test/java/egovframework/com/consumer
 mkdir -p "$work/old/$tests"
 cp "$root/$tests/HomepageContractTest.java" "$root/$tests/ReactScreenRequestTest.java" "$work/old/$tests/"
+# 기준판에도 일정 상세 조회 수정(공식 PR #244)을 적용해 JSON 전환의 영향만 비교합니다.
+mapper=src/main/resources/egovframework/mapper/let/cop/smt/sim/EgovIndvdlSchdulManage_SQL_hsql.xml
+cp "$root/$mapper" "$work/old/$mapper"
 handler=org/egovframe/rte/ptl/mvc/bind/exception/EgovRestExceptionHandler.java
 for app in old new; do
     rev=c6ce9dfcb976cc794c086f4bc4525b9e2bfe8018
@@ -51,9 +54,9 @@ cmp old.json new.json
 jq '{paths:(.paths|length),operations:([.paths[]|keys[]]|length),schemas:(.components.schemas|length)}' new.json
 python3 - "$reports" <<'PY'
 import pathlib, sys, xml.etree.ElementTree as ET
-for name, count in [('baseline', 5), ('baseline-runtime', 2), ('baseline-react', 4), ('TEST-consumer.RuntimeProblemContractTest', 2),
+for name, count in [('baseline', 5), ('baseline-runtime', 2), ('baseline-react', 6), ('TEST-consumer.RuntimeProblemContractTest', 2),
                     ('TEST-egovframework.com.consumer.HomepageContractTest', 5),
-                    ('TEST-egovframework.com.consumer.ReactScreenRequestTest', 4),
+                    ('TEST-egovframework.com.consumer.ReactScreenRequestTest', 6),
                     ('TEST-egovframework.com.consumer.GeneratedConsumerTest', 2)]:
     suite = ET.parse(pathlib.Path(sys.argv[1]) / (name + '.xml')).getroot()
     totals = [int(suite.attrib[k]) for k in ('tests', 'failures', 'errors', 'skipped')]
