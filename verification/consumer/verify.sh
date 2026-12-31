@@ -54,9 +54,9 @@ cmp old.json new.json
 jq '{paths:(.paths|length),operations:([.paths[]|keys[]]|length),schemas:(.components.schemas|length)}' new.json
 python3 - "$reports" <<'PY'
 import pathlib, sys, xml.etree.ElementTree as ET
-for name, count in [('baseline', 5), ('baseline-runtime', 2), ('baseline-react', 6), ('TEST-consumer.RuntimeProblemContractTest', 2),
+for name, count in [('baseline', 5), ('baseline-runtime', 2), ('baseline-react', 7), ('TEST-consumer.RuntimeProblemContractTest', 2),
                     ('TEST-egovframework.com.consumer.HomepageContractTest', 5),
-                    ('TEST-egovframework.com.consumer.ReactScreenRequestTest', 6),
+                    ('TEST-egovframework.com.consumer.ReactScreenRequestTest', 7),
                     ('TEST-egovframework.com.consumer.GeneratedConsumerTest', 2)]:
     suite = ET.parse(pathlib.Path(sys.argv[1]) / (name + '.xml')).getroot()
     totals = [int(suite.attrib[k]) for k in ('tests', 'failures', 'errors', 'skipped')]

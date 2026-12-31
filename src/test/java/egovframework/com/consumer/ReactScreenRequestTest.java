@@ -11,9 +11,11 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 
 import egovframework.com.cmm.LoginVO;
 import egovframework.com.jwt.EgovJwtTokenUtil;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
@@ -208,17 +210,10 @@ class ReactScreenRequestTest {
         var detail = result.getJSONObject("scheduleDetail");
         assertTrue(detail.getString("schdulBgnde").startsWith(today + "1430"), detail.toString());
         assertTrue(detail.getString("schdulEndde").startsWith(today + "1600"), detail.toString());
-        // 화면은 조회한 모든 속성을 폼으로 옮긴 뒤 바꾼 값만 덮어씁니다.
-        // FormData는 값이 없는 schdulPlace를 문자열 "null"로 바꾸므로 비교에서 제외합니다.
-        var parts = new ArrayList<String>();
-        for (var names = detail.keys(); names.hasNext(); ) {
-            String name = (String) names.next();
-            parts.add(field(name, "schdulNm".equals(name) ? "바꾼 일정" : detail.get(name).toString()));
-        }
-        submit("PUT", path, admin(), parts.toArray(String[]::new));
+        submit("PUT", path, admin(), formFields(detail, "schdulNm", "바꾼 일정").toArray(String[]::new));
         var edited = call("GET", path, admin(), null).getJSONObject("result");
         assertEquals("바꾼 일정", edited.getJSONObject("scheduleDetail").getString("schdulNm"));
-        assertOnlyChanged(detail, edited.getJSONObject("scheduleDetail"), "schdulNm", "lastUpdusrPnttm", "schdulPlace");
+        assertOnlyChanged(detail, edited.getJSONObject("scheduleDetail"), "schdulNm", "lastUpdusrPnttm");
         var file = edited.getJSONArray("resultFiles").getJSONObject(0);
         call("POST", "/file", admin(), new JSONObject().put("atchFileId", file.getString("atchFileId"))
                 .put("fileSn", file.get("fileSn")).put("schdulId", id));
@@ -226,6 +221,57 @@ class ReactScreenRequestTest {
         call("DELETE", path, admin(), null);
         var missing = new JSONObject(send("GET", path, admin(), "application/json", "").body());
         assertEquals(404, missing.getInt("resultCode"));
+    }
+
+    @Test
+    void articleEditAndReplySendBackTheRetrievedArticle() throws Exception {
+        String board = "BBSMSTR_BBBBBBBBBBBB";
+        form("/board", admin(), field("bbsId", board), field("nttSj", "첨부 없는 글"), field("nttCn", "원래 본문"));
+        Object id = articles(board).getJSONObject(0).get("nttId");
+        String path = "/board/" + board + "/" + id;
+        var article = call("GET", path, admin(), null).getJSONObject("result").getJSONObject("boardVO");
+        assertEquals("첨부 없는 글", article.getString("nttSj"));
+
+        // 첨부가 없던 글에 파일을 추가하면 새 첨부 묶음이 이 글에만 연결됩니다.
+        var edit = formFields(article, "nttCn", "바꾼 본문");
+        edit.add("name=\"file_0\"; filename=\"added.png\"\r\nContent-Type: image/png\r\n\r\n추가 첨부");
+        submit("PUT", "/board/" + id, admin(), edit.toArray(String[]::new));
+        var edited = call("GET", path, admin(), null).getJSONObject("result");
+        assertEquals("바꾼 본문", edited.getJSONObject("boardVO").getString("nttCn"));
+        assertEquals("첨부 없는 글", edited.getJSONObject("boardVO").getString("nttSj"));
+        assertEquals(1, edited.getJSONArray("resultFiles").length());
+        assertEquals("added.png", edited.getJSONArray("resultFiles").getJSONObject(0).getString("orignlFileNm"));
+
+        var reply = new JSONObject(edited.getJSONObject("boardVO").toString())
+                .put("nttSj", "RE: 첨부 없는 글").put("inqireCo", 0).put("atchFileId", "");
+        form("/boardReply", admin(), formFields(reply, "nttCn", "답글 본문").toArray(String[]::new));
+        var rows = articles(board);
+        JSONObject saved = null;
+        for (int i = 0; i < rows.length(); i++) {
+            if ("RE: 첨부 없는 글".equals(rows.getJSONObject(i).getString("nttSj"))) saved = rows.getJSONObject(i);
+        }
+        assertNotNull(saved, rows.toString());
+        var detail = call("GET", "/board/" + board + "/" + saved.get("nttId"), admin(), null)
+                .getJSONObject("result").getJSONObject("boardVO");
+        assertEquals("답글 본문", detail.getString("nttCn"));
+        assertEquals(id.toString(), detail.getString("parnts"));
+        assertEquals("1", detail.getString("replyLc"));
+    }
+
+    private JSONArray articles(String board) throws Exception {
+        return call("GET", "/board?bbsId=" + board + "&pageIndex=1", admin(), null)
+                .getJSONObject("result").getJSONArray("resultList");
+    }
+
+    /** 화면처럼 조회한 속성을 폼으로 옮기고 한 값만 바꿉니다. 값이 없는 속성은 보내지 않습니다. */
+    private static List<String> formFields(JSONObject source, String changed, String value) throws Exception {
+        var parts = new ArrayList<String>();
+        for (var names = source.keys(); names.hasNext(); ) {
+            String name = (String) names.next();
+            if (name.equals(changed)) parts.add(field(name, value));
+            else if (!source.isNull(name)) parts.add(field(name, source.get(name).toString()));
+        }
+        return parts;
     }
 
     private String login(String id, String password) throws Exception {
